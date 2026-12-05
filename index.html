@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>COI Checker (synthetic demo)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;margin:0;color:#1b1f24;background:#f5f6f8}
+header{background:#14213d;color:#fff;padding:10px 18px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:16px}.tag{background:#fca311;color:#14213d;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+main{display:grid;grid-template-columns:360px 1fr;gap:14px;padding:14px}
+.card{background:#fff;border:1px solid #dde1e6;border-radius:8px;padding:12px;margin-bottom:12px}
+h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#556}
+pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;margin:0;max-height:190px;overflow:auto;background:#f8f9fa;padding:8px;border-radius:6px}
+textarea{width:100%;height:210px;font:11.5px/1.35 ui-monospace,monospace}
+button{font:inherit;padding:5px 10px;border:1px solid #14213d;background:#fff;border-radius:6px;cursor:pointer}
+button.p{background:#14213d;color:#fff}button:hover{opacity:.85}button.sel{background:#fca311;border-color:#fca311;font-weight:700}button:disabled{opacity:.5;cursor:wait}.row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #eceff2;padding:5px 6px;text-align:left;vertical-align:top;font-size:13px}
+.s{font-weight:700;font-size:12px;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.PASS{background:#d8f3dc;color:#1b4332}.FAIL{background:#ffd6d6;color:#9d0208}.CANNOT_CONFIRM{background:#ffe8b3;color:#7a4b00}.NA{background:#eee;color:#555}
+.v{font-size:20px;font-weight:800;padding:8px 12px;border-radius:6px;display:inline-block}
+.DEFICIENT{background:#ffd6d6;color:#9d0208}.NEEDS_INFO{background:#ffe8b3;color:#7a4b00}.COMPLIANT{background:#d8f3dc;color:#1b4332}
+small,.q{color:#667}.q{font:11.5px ui-monospace,monospace}.warn{background:#fff3cd;padding:6px 8px;border-radius:6px;margin:6px 0}
+</style></head><body>
+<header><b>COI Checker</b><span><span class="tag">SYNTHETIC DATA</span> <span class="tag" style="background:#e9ecef">STATIC DEMO · runs in your browser</span> <span id="mode" class="tag" style="background:#caf0f8"></span></span></header>
+<main>
+<div>
+ <div class="card"><h3>1. Contract insurance requirements</h3><pre id="contract"></pre></div>
+ <div class="card"><h3>2. Certificate (ACORD 25 style, text)</h3>
+  <div class="row" id="samples"></div>
+  <textarea id="coi" placeholder="Pick a sample or paste certificate text"></textarea>
+  <div class="row" style="margin-top:8px"><button class="p" id="go">Check certificate</button><button id="twice">Run twice (same result?)</button><button id="offline">Check offline only</button></div>
+ </div>
+ <div class="card"><h3>Stage fallback</h3><button id="rec">Load RECORDED run</button> <small>Saved output, not live.</small></div>
+</div>
+<div>
+ <div class="card" id="out"><small>Choose a sample and press Check.</small></div>
+ <div class="card"><h3>Before / after on 10 synthetic certificates</h3><button id="ev">Run test</button><div id="evout"></div></div>
+</div>
+</main>
+<script>(()=>{const real=window.fetch.bind(window);let api;
+window.fetch=async(u,o={})=>{const p=new URL(u,location.href).pathname;const i=p.indexOf("/api/");if(i<0)return real(u,o);
+api=api||import("./js/api.js");try{const body=await (await api).handle(p.slice(i),o);return new Response(JSON.stringify(body),{status:200,headers:{"content-type":"application/json"}})}
+catch(e){return new Response(JSON.stringify({error:String(e.message||e)}),{status:e.status||500,headers:{"content-type":"application/json"}})}}})();</script>
+<script>
+const $=id=>document.getElementById(id);const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let samples=[];
+async function j(u,o){const r=await fetch(u,o);const b=await r.json();if(!r.ok)throw new Error(b.error||r.status);return b}
+(async()=>{const i=await j("/api/info");$("contract").textContent=i.contract;$("mode").textContent=i.llm?"LLM extraction via PRISM":"offline extractor (no PRISM key)";
+samples=await j("/api/samples");$("samples").innerHTML=samples.map((s,k)=>`<button data-k="${k}" title="${esc(s.title)}">${s.id.slice(4)}</button>`).join("")+`<small style="align-self:center">hover for what it tests</small>`;
+$("samples").onclick=e=>{const k=e.target.dataset.k;if(k!==undefined){document.querySelectorAll("#samples button").forEach(b=>b.classList.remove("sel"));e.target.classList.add("sel");$("coi").value=samples[k].text;show(null);}};})();
+const label=s=>s==="CANNOT_CONFIRM"?"CANNOT CONFIRM":s==="N/A"?"N/A":s;
+function show(r,note){const o=$("out");if(!r){o.innerHTML="<small>Press Check.</small>";return}
+ const rows=r.results.filter(x=>x.status!=="N/A").map(x=>`<tr><td><span class="s ${x.status}">${label(x.status)}</span></td><td><b>${esc(x.label)}</b><br>${esc(x.finding)}${x.citation?`<br><span class="q">COI: ${esc(x.citation)}</span>`:""}${x.contractRef?`<br><small>Contract clause ${esc(x.contractRef)}</small>`:""}</td><td>${esc(x.nextAction)}</td></tr>`).join("");
+ o.innerHTML=`${note?`<div class="warn">${esc(note)}</div>`:""}<span class="v ${r.verdict}">${r.verdict.replace("_"," ")}</span> <small>run ${esc(r.runId)} · result fingerprint <b>${esc(r.resultHash)}</b> · extraction: ${esc(r.extraction)}</small>
+ ${r.warnings.map(w=>`<div class="warn">${esc(w)}</div>`).join("")}
+ <table><tr><th>Status</th><th>Finding and citation</th><th>Next action</th></tr>${rows}</table>
+ <h3 style="margin-top:12px">Request to vendor's broker (drafted, not sent)</h3><pre>${esc(r.note)}</pre>
+ <h3 style="margin-top:12px">PRISM trace</h3><small>${r.trace.length?r.trace.map(t=>`${esc(t.step)} · ${esc(t.model)} · HTTP ${esc(t.http_status??"err")} · ${t.ms}ms`).join("<br>"):"No LLM call in this run (offline). Rules are plain code, so there is nothing to trace after extraction."}<br>Per-run grouping in PRISM: unverified. ${esc(r.prism.perRunGrouping)}</small>`}
+async function run(mode){const text=$("coi").value;["go","offline","twice","ev"].forEach(i=>$(i).disabled=true);$("out").innerHTML="<small>Checking... (LLM extraction can take up to a minute)</small>";try{return await j("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text,mode})})}catch(e){$("out").innerHTML=`<div class="warn">${esc(e.message)}</div>`}finally{["go","offline","twice","ev"].forEach(i=>$(i).disabled=false)}}
+$("go").onclick=async()=>{const r=await run("auto");if(r)show(r)};
+$("offline").onclick=async()=>{const r=await run("offline");if(r)show(r)};
+$("twice").onclick=async()=>{const a=await run("offline"),b=await run("offline");if(a&&b)show(b,a.resultHash===b.resultHash?`Ran twice: same fingerprint ${a.resultHash} both times (runs ${a.runId}, ${b.runId}).`:"MISMATCH between runs.")};
+$("rec").onclick=async()=>{try{const x=await j("/api/recorded");$("coi").value=x.coiText;show(x.check,x.label+" saved "+x.recordedAt);evShow(x.eval)}catch(e){$("out").innerHTML=`<div class="warn">${esc(e.message)}</div>`}};
+function evShow(r){const t=r.totals;$("evout").innerHTML=`<p><small>BEFORE: ${esc(r.beforeKind)}. AFTER: extraction + deterministic rules. ${r.flawedCois} flawed + ${r.cleanCois} clean certificates, ${r.flawedItems} planted defects.</small></p>
+<table><tr><th></th><th>Before</th><th>After</th></tr>
+<tr><td>Defects caught</td><td>${t.before.caught} / ${r.flawedItems}</td><td>${t.after.caught} / ${r.flawedItems}</td></tr>
+<tr><td><b>Flawed certificates passed as OK</b> (false "compliant")</td><td>${t.before.badPassed} / ${r.flawedCois}</td><td>${t.after.badPassed} / ${r.flawedCois}</td></tr>
+<tr><td>Clean items wrongly flagged (false "deficient")</td><td>${t.before.false}</td><td>${t.after.false}</td></tr></table>
+${r.caveats.map(c=>`<div class="warn">${esc(c)}</div>`).join("")}`}
+$("ev").onclick=async()=>{$("evout").textContent="Running...";try{evShow(await j("/api/eval"))}catch(e){$("evout").textContent=e.message}};
+</script></body></html>
