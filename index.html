@@ -1,68 +1,484 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>COI Checker (synthetic demo)</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>COI Checker (synthetic demo)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;margin:0;color:#1b1f24;background:#f5f6f8}
-header{background:#14213d;color:#fff;padding:10px 18px;display:flex;justify-content:space-between;align-items:center}
-header b{font-size:16px}.tag{background:#fca311;color:#14213d;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
-main{display:grid;grid-template-columns:360px 1fr;gap:14px;padding:14px}
-.card{background:#fff;border:1px solid #dde1e6;border-radius:8px;padding:12px;margin-bottom:12px}
-h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#556}
-pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;margin:0;max-height:190px;overflow:auto;background:#f8f9fa;padding:8px;border-radius:6px}
-textarea{width:100%;height:210px;font:11.5px/1.35 ui-monospace,monospace}
-button{font:inherit;padding:5px 10px;border:1px solid #14213d;background:#fff;border-radius:6px;cursor:pointer}
-button.p{background:#14213d;color:#fff}button:hover{opacity:.85}button.sel{background:#fca311;border-color:#fca311;font-weight:700}button:disabled{opacity:.5;cursor:wait}.row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #eceff2;padding:5px 6px;text-align:left;vertical-align:top;font-size:13px}
-.s{font-weight:700;font-size:12px;padding:1px 6px;border-radius:4px;white-space:nowrap}
-.PASS{background:#d8f3dc;color:#1b4332}.FAIL{background:#ffd6d6;color:#9d0208}.CANNOT_CONFIRM{background:#ffe8b3;color:#7a4b00}.NA{background:#eee;color:#555}
-.v{font-size:20px;font-weight:800;padding:8px 12px;border-radius:6px;display:inline-block}
-.DEFICIENT{background:#ffd6d6;color:#9d0208}.NEEDS_INFO{background:#ffe8b3;color:#7a4b00}.COMPLIANT{background:#d8f3dc;color:#1b4332}
-small,.q{color:#667}.q{font:11.5px ui-monospace,monospace}.warn{background:#fff3cd;padding:6px 8px;border-radius:6px;margin:6px 0}
-</style></head><body>
-<header><b>COI Checker</b><span><span class="tag">SYNTHETIC DATA</span> <span class="tag" style="background:#e9ecef">STATIC DEMO · runs in your browser</span> <span id="mode" class="tag" style="background:#caf0f8"></span></span></header>
-<main>
-<div>
- <div class="card"><h3>1. Contract insurance requirements</h3><pre id="contract"></pre></div>
- <div class="card"><h3>2. Certificate (ACORD 25 style, text)</h3>
-  <div class="row" id="samples"></div>
-  <textarea id="coi" placeholder="Pick a sample or paste certificate text"></textarea>
-  <div class="row" style="margin-top:8px"><button class="p" id="go">Check certificate</button><button id="twice">Run twice (same result?)</button><button id="offline">Check offline only</button></div>
- </div>
- <div class="card"><h3>Stage fallback</h3><button id="rec">Load RECORDED run</button> <small>Saved output, not live.</small></div>
-</div>
-<div>
- <div class="card" id="out"><small>Choose a sample and press Check.</small></div>
- <div class="card"><h3>Before / after on 10 synthetic certificates</h3><button id="ev">Run test</button><div id="evout"></div></div>
-</div>
+:root{
+  --ground:#f4f5f6;--surface:#fff;--raised:#f7f8f9;--active:#eceef0;
+  --border:#e3e5e8;--rule:#eff1f3;--control:#cfd3d8;
+  --text:#121417;--muted:#5a6068;--faint:#6b7077;
+  --primary:#16191d;--accent:#0b6b61;--accent-soft:#e3f2ef;
+  --fail:#b4232a;--fail-bg:#ffedea;--fail-ink:#7f1d1d;
+  --warn:#b45309;--warn-bg:#fff4dc;--warn-ink:#7a4300;
+  --pass:#247b50;--pass-bg:#e3f6ea;--pass-ink:#0f4229;
+  --radius:8px;--radius-sm:6px;--gap:20px;--pad:20px;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:14px/20px var(--font);color:var(--text);background:var(--ground)}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+button,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:16px;height:56px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15px;white-space:nowrap}
+.brand svg{flex:none}
+.scope{display:flex;align-items:center;gap:6px;color:var(--muted);min-width:0;padding-left:16px;border-left:1px solid var(--border);height:28px}
+.scope b{color:var(--text);font-weight:550;white-space:nowrap}
+.scope span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .spacer{flex:1}
+.notice{font-size:12px;color:var(--muted);white-space:nowrap}
+.notice i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pass);margin-right:6px;vertical-align:1px}
+
+/* canvas: 2 columns, 440 + 1fr, gap 20, padding 24 */
+.canvas{max-width:1440px;margin:0 auto;padding:24px}
+.title{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px}
+.tt{min-width:0}
+h1{margin:0;font-size:24px;line-height:30px;font-weight:650;letter-spacing:-.01em}
+.sub{margin:4px 0 0;color:var(--muted);font-size:15px}
+.grid{display:grid;grid-template-columns:480px minmax(0,1fr);gap:var(--gap);align-items:start;grid-template-rows:auto 1fr auto;grid-template-areas:"cert review" "contract review" "bench bench"}
+.a-cert{grid-area:cert}.a-contract{grid-area:contract}.a-review{grid-area:review}.a-bench{grid-area:bench}
+
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px var(--pad);border-bottom:1px solid var(--rule)}
+.ph h2{margin:0;font-size:15px;font-weight:620}
+.ph .meta{color:var(--faint);font-size:12px}
+.pb{padding:var(--pad)}
+
+/* controls */
+.btn{height:34px;padding:0 14px;border-radius:var(--radius-sm);border:1px solid var(--control);background:var(--surface);font-weight:550;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;text-decoration:none;color:var(--text);transition:background .12s,border-color .12s,transform .06s}
+.btn:hover{background:var(--raised);border-color:#b9bec5}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:#2a2f35}
+.btn.text{border-color:transparent;background:none;padding:0 8px;color:var(--accent)}
+.btn.text:hover{background:var(--accent-soft)}
+.btn:disabled{opacity:.55;cursor:progress}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.picker{display:flex;gap:8px;flex:none;width:min(560px,100%)}
+.select{flex:1;min-width:0;height:34px;padding:0 32px 0 10px;border:1px solid var(--control);border-radius:var(--radius-sm);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235a6068' stroke-width='1.6'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 10px center;appearance:none;-webkit-appearance:none;text-overflow:ellipsis}
+.icon-btn{width:34px;padding:0;justify-content:center}
+
+/* certificate document */
+.doc{padding:12px 0;max-height:520px;overflow:auto;font:12px/20px var(--mono);color:#2b3036}
+.ln{display:block;padding:0 var(--pad) 0 calc(var(--pad) - 3px);border-left:3px solid transparent;white-space:pre-wrap;word-break:break-word;transition:background .15s}
+.ln.blank{height:10px}
+.ln.is-fail{border-left-color:var(--fail)}
+.ln.is-warn{border-left-color:var(--warn)}
+.ln.hl{background:var(--accent-soft);border-left-color:var(--accent)}
+textarea.edit{display:block;width:100%;height:520px;border:0;padding:12px var(--pad);font:12px/20px var(--mono);resize:vertical;background:#fbfbfc}
+textarea.edit:focus{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}
+.edit-bar{display:flex;gap:8px;justify-content:flex-end;padding:10px var(--pad);border-top:1px solid var(--rule)}
+
+/* contract requirements */
+table{border-collapse:collapse;width:100%}
+.req td{padding:9px 0;border-top:1px solid var(--rule);vertical-align:top}
+.req tr:first-child td{border-top:0}
+.req td.cl{width:44px;color:var(--faint);font-size:12px}
+.req td.v{text-align:right;padding-left:12px;white-space:nowrap}
+.req td.v small{display:block;color:var(--faint);font-size:12px}
+details.more summary{cursor:pointer;color:var(--accent);font-weight:550;list-style:none;padding:12px var(--pad);border-top:1px solid var(--rule)}
+details.more summary::-webkit-details-marker{display:none}
+details.more pre{margin:0;padding:0 var(--pad) var(--pad);white-space:pre-wrap;font:13px/20px var(--font);color:var(--muted)}
+
+/* review */
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:end;padding:var(--pad)}
+.vword{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.015em;display:flex;align-items:center;gap:10px}
+.vword svg{flex:none}
+.v-DEFICIENT{color:var(--fail)}.v-NEEDS_INFO{color:var(--warn)}.v-COMPLIANT{color:var(--pass)}
+.vline{margin:6px 0 0;font-size:15px;line-height:22px;color:var(--text);max-width:60ch}
+.counts{display:flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.counts div{padding:8px 16px;min-width:88px}
+.counts div+div{border-left:1px solid var(--border)}
+.counts b{display:block;font-size:22px;line-height:28px;font-weight:600}
+.counts span{font-size:12px;color:var(--muted);white-space:nowrap}
+.counts .c-fail b{color:var(--fail)}.counts .c-warn b{color:var(--warn)}
+.counts .zero b{color:var(--faint);font-weight:400}
+
+.sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px var(--pad) 8px;border-top:1px solid var(--rule)}
+.sec h3{margin:0;font-size:14px;font-weight:620}
+.sec .meta{color:var(--faint);font-size:12px}
+
+.issue{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 16px;padding:14px var(--pad);border-top:1px solid var(--rule);transition:background .12s}
+.sec+.issue{border-top:0}
+.issue:hover,.issue.on{background:#fafbfb}
+.issue .lab{font-weight:620}
+.issue .ref{color:var(--faint);font-size:12px;margin-left:6px;font-weight:400;white-space:nowrap}
+.issue .find{color:var(--text);margin-top:2px}
+.issue .ask{margin-top:8px;display:flex;gap:8px;color:var(--text)}
+.issue .ask svg{flex:none;margin-top:3px}
+.quote{display:block;width:100%;text-align:left;margin-top:8px;padding:6px 10px;border:0;border-radius:var(--radius-sm);background:var(--raised);font:12px/18px var(--mono);color:#3a3f46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s}
+.quote:hover,.quote:focus-visible{background:var(--accent-soft);color:var(--text)}
+.quote em{font-style:normal;font-family:var(--font);color:var(--accent);font-weight:550;margin-right:8px}
+.none{margin:0;padding:6px var(--pad) 16px;color:var(--muted)}
+
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:4px;font-size:12px;font-weight:600;white-space:nowrap;flex:none;justify-self:start;align-self:start}
+.p-FAIL{background:var(--fail-bg);color:var(--fail-ink)}
+.p-CANNOT_CONFIRM{background:var(--warn-bg);color:var(--warn-ink)}
+.p-PASS{background:var(--pass-bg);color:var(--pass-ink)}
+.p-NA{background:var(--active);color:var(--muted)}
+
+details.passed>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:14px var(--pad);border-top:1px solid var(--rule)}
+details.passed>summary::-webkit-details-marker{display:none}
+details.passed>summary h3{margin:0;font-size:14px;font-weight:620}
+details.passed>summary:hover h3{color:var(--accent)}
+details.passed>summary .chev{transition:transform .15s;color:var(--muted)}
+details.passed[open]>summary .chev{transform:rotate(180deg)}
+.ok{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:8px var(--pad);border-top:1px solid var(--rule);align-items:start}
+.ok .t{color:var(--muted)}
+.ok .t b{color:var(--text);font-weight:550}
+.ok .ref{color:var(--faint);font-size:12px;white-space:nowrap}
+
+.letter{margin:0 var(--pad);padding:16px;border-radius:var(--radius-sm);background:var(--raised);white-space:pre-wrap;font:14px/21px var(--font)}
+.actions{display:flex;gap:8px;align-items:center;padding:12px var(--pad) var(--pad)}
+.stamp{color:var(--pass);font-size:13px;opacity:0;transition:opacity .2s}
+.stamp.show{opacity:1}
+
+.runinfo{display:flex;flex-wrap:wrap;gap:4px 20px;padding:12px var(--pad);border-top:1px solid var(--rule);color:var(--faint);font-size:12px;align-items:center}
+.runinfo code{font:12px var(--mono);color:var(--muted)}
+.runinfo .btn{margin-left:auto}
+
+.note{margin:0 var(--pad) 12px;padding:8px 12px;border-radius:var(--radius-sm);background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px}
+.note.ok-note{background:var(--pass-bg);border-color:#b6e3c6;color:var(--pass-ink)}
+.err{margin:var(--pad);padding:10px 12px;border-radius:var(--radius-sm);background:var(--fail-bg);color:var(--fail-ink)}
+
+.sk{display:block;background:var(--active);border-radius:4px}
+.busy #out{opacity:.5;transition:opacity .15s}
+
+/* accuracy test */
+.bench-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:var(--pad)}
+.bench-top p{margin:0;color:var(--muted);max-width:75ch}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--rule)}
+.cmp>div{padding:16px var(--pad)}
+.cmp>div+div{border-left:1px solid var(--rule)}
+.cmp .lbl{color:var(--muted);font-size:13px}
+.cmp .pair{display:flex;align-items:baseline;gap:14px;margin-top:6px}
+.cmp .pair span{color:var(--faint);font-size:12px;display:block}
+.cmp .pair b{font-size:24px;line-height:30px;font-weight:600}
+.cmp .pair .arrow{color:var(--faint)}
+.cmp .after b{color:var(--accent)}
+.evt th{font-weight:400;color:var(--muted);font-size:12px;text-align:left;padding:10px 12px;border-top:1px solid var(--rule)}
+.evt td{padding:10px 12px;border-top:1px solid var(--rule)}
+.evt th:first-child,.evt td:first-child{padding-left:var(--pad)}
+.evt th:last-child,.evt td:last-child{padding-right:var(--pad)}
+.evt .num{text-align:right}
+.evt td .id{color:var(--faint);font-size:12px;margin-right:8px}
+.evt tbody tr{cursor:pointer;transition:background .12s}
+.evt tbody tr:hover{background:#fafbfb}
+.caveats{padding:12px var(--pad) var(--pad);color:var(--muted);font-size:13px;border-top:1px solid var(--rule)}
+.caveats p{margin:4px 0}
+.foot{padding:20px 0 8px;color:var(--faint);font-size:12px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+
+/* tablet */
+@media (max-width:1100px){
+  .grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"review" "cert" "contract" "bench"}
+  .a-review{grid-row:auto}
+  .doc{max-height:420px}
+  .title{flex-direction:column;align-items:stretch}
+  .picker{width:100%}
+}
+/* phone */
+@media (max-width:640px){
+  .bar{padding:0 16px;height:52px}
+  .scope,.notice{display:none}
+  .canvas{padding:16px}
+  .req td.v{white-space:normal}
+  .picker{flex-wrap:wrap}
+  .picker .select{flex:1 0 100%}
+  #editBtn{flex:1;justify-content:center}
+  .a-review .ph .meta{display:none}
+  h1{font-size:22px}
+  .verdict{grid-template-columns:minmax(0,1fr)}
+  .counts div{flex:1;min-width:0;padding:8px 10px}
+  .issue{grid-template-columns:minmax(0,1fr)}
+  .bench-top{grid-template-columns:minmax(0,1fr)}
+  .cmp{grid-template-columns:minmax(0,1fr)}
+  .cmp>div+div{border-left:0;border-top:1px solid var(--rule)}
+  .evt .hide-sm{display:none}
+  .actions{flex-wrap:wrap}
+  .runinfo .btn{margin-left:0}
+  .sec{flex-direction:column;gap:2px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10v-6l-8-3Z" fill="var(--accent)"/><path d="m8.3 12.2 2.6 2.6 4.9-5.3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    COI Checker
+  </div>
+  <div class="scope"><b id="project">Loading project…</b><span id="parties"></span></div>
+  <div class="spacer"></div>
+  <div class="notice"><i></i>Synthetic data · runs in your browser, nothing is uploaded</div>
+</header>
+
+<main class="canvas">
+  <div class="title">
+    <div class="tt">
+      <h1>Certificate review</h1>
+      <p class="sub" id="subline">Pick a certificate to check it against the contract's insurance requirements.</p>
+    </div>
+    <div class="picker">
+        <label class="sr" for="sample">Sample certificate</label>
+        <select id="sample" class="select"></select>
+        <button class="btn icon-btn" id="prev" aria-label="Previous sample" title="Previous sample"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8.5 3 4.5 7l4 4"/></svg></button>
+        <button class="btn icon-btn" id="next" aria-label="Next sample" title="Next sample"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button>
+        <button class="btn" id="editBtn">Paste your own</button>
+      </div>
+  </div>
+
+  <div class="grid">
+    <section class="panel a-cert" aria-labelledby="cert-h">
+      <div class="ph"><h2 id="cert-h">Certificate</h2><span class="meta">ACORD 25 style, text</span></div>
+      <div id="docWrap"><div class="doc" id="doc"></div></div>
+      <div id="editWrap" hidden>
+        <label class="sr" for="coi">Certificate text</label>
+        <textarea id="coi" class="edit" spellcheck="false" placeholder="Paste certificate text here (ACORD 25 style: INSURED:, CERTIFICATE HOLDER:, coverage lines…)"></textarea>
+        <div class="edit-bar"><button class="btn" id="cancelEdit">Cancel</button><button class="btn primary" id="go">Check certificate</button></div>
+      </div>
+    </section>
+
+    <section class="panel a-contract" aria-labelledby="req-h">
+      <div class="ph"><h2 id="req-h">Contract requirements</h2><span class="meta">Exhibit C</span></div>
+      <div class="pb" style="padding-top:6px;padding-bottom:6px"><table class="req" id="req"></table></div>
+      <details class="more"><summary>Show full contract text</summary><pre id="contract"></pre></details>
+    </section>
+
+    <section class="panel a-review" id="review" aria-labelledby="rev-h">
+      <div class="ph"><h2 id="rev-h">Result</h2><span class="meta">Deterministic rules v2, checked in your browser</span></div>
+      <div id="out" aria-live="polite">
+        <div class="verdict"><div><span class="sk" style="width:220px;height:34px"></span><span class="sk" style="width:340px;max-width:100%;height:16px;margin-top:10px"></span></div></div>
+      </div>
+    </section>
+
+    <section class="panel a-bench" aria-labelledby="ev-h">
+      <div class="ph"><h2 id="ev-h">Accuracy test</h2><span class="meta">10 synthetic certificates with planted defects</span></div>
+      <div class="bench-top">
+        <p>Compares a naive keyword matcher (before) with the extractor plus deterministic rules (after): defects caught, flawed certificates wrongly passed, and clean items wrongly flagged.</p>
+        <button class="btn primary" id="ev">Run accuracy test</button>
+      </div>
+      <div id="evout"></div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    <span>All data is synthetic. Not legal or insurance advice.</span>
+    <button class="btn text sm" id="rec">Load recorded run</button>
+  </footer>
 </main>
+
+<!-- Static build: answer /api/* in the browser instead of a server -->
 <script>(()=>{const real=window.fetch.bind(window);let api;
 window.fetch=async(u,o={})=>{const p=new URL(u,location.href).pathname;const i=p.indexOf("/api/");if(i<0)return real(u,o);
 api=api||import("./js/api.js");try{const body=await (await api).handle(p.slice(i),o);return new Response(JSON.stringify(body),{status:200,headers:{"content-type":"application/json"}})}
 catch(e){return new Response(JSON.stringify({error:String(e.message||e)}),{status:e.status||500,headers:{"content-type":"application/json"}})}}})();</script>
+
 <script>
-const $=id=>document.getElementById(id);const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-let samples=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const squash=s=>String(s??"").replace(/\s+/g," ").trim();
+const usd=n=>"$"+Number(n).toLocaleString("en-US");
+const smooth=()=>matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth";
 async function j(u,o){const r=await fetch(u,o);const b=await r.json();if(!r.ok)throw new Error(b.error||r.status);return b}
-(async()=>{const i=await j("/api/info");$("contract").textContent=i.contract;$("mode").textContent=i.llm?"LLM extraction via PRISM":"offline extractor (no PRISM key)";
-samples=await j("/api/samples");$("samples").innerHTML=samples.map((s,k)=>`<button data-k="${k}" title="${esc(s.title)}">${s.id.slice(4)}</button>`).join("")+`<small style="align-self:center">hover for what it tests</small>`;
-$("samples").onclick=e=>{const k=e.target.dataset.k;if(k!==undefined){document.querySelectorAll("#samples button").forEach(b=>b.classList.remove("sel"));e.target.classList.add("sel");$("coi").value=samples[k].text;show(null);}};})();
-const label=s=>s==="CANNOT_CONFIRM"?"CANNOT CONFIRM":s==="N/A"?"N/A":s;
-function show(r,note){const o=$("out");if(!r){o.innerHTML="<small>Press Check.</small>";return}
- const rows=r.results.filter(x=>x.status!=="N/A").map(x=>`<tr><td><span class="s ${x.status}">${label(x.status)}</span></td><td><b>${esc(x.label)}</b><br>${esc(x.finding)}${x.citation?`<br><span class="q">COI: ${esc(x.citation)}</span>`:""}${x.contractRef?`<br><small>Contract clause ${esc(x.contractRef)}</small>`:""}</td><td>${esc(x.nextAction)}</td></tr>`).join("");
- o.innerHTML=`${note?`<div class="warn">${esc(note)}</div>`:""}<span class="v ${r.verdict}">${r.verdict.replace("_"," ")}</span> <small>run ${esc(r.runId)} · result fingerprint <b>${esc(r.resultHash)}</b> · extraction: ${esc(r.extraction)}</small>
- ${r.warnings.map(w=>`<div class="warn">${esc(w)}</div>`).join("")}
- <table><tr><th>Status</th><th>Finding and citation</th><th>Next action</th></tr>${rows}</table>
- <h3 style="margin-top:12px">Request to vendor's broker (drafted, not sent)</h3><pre>${esc(r.note)}</pre>
- <h3 style="margin-top:12px">PRISM trace</h3><small>${r.trace.length?r.trace.map(t=>`${esc(t.step)} · ${esc(t.model)} · HTTP ${esc(t.http_status??"err")} · ${t.ms}ms`).join("<br>"):"No LLM call in this run (offline). Rules are plain code, so there is nothing to trace after extraction."}<br>Per-run grouping in PRISM: unverified. ${esc(r.prism.perRunGrouping)}</small>`}
-async function run(mode){const text=$("coi").value;["go","offline","twice","ev"].forEach(i=>$(i).disabled=true);$("out").innerHTML="<small>Checking... (LLM extraction can take up to a minute)</small>";try{return await j("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text,mode})})}catch(e){$("out").innerHTML=`<div class="warn">${esc(e.message)}</div>`}finally{["go","offline","twice","ev"].forEach(i=>$(i).disabled=false)}}
-$("go").onclick=async()=>{const r=await run("auto");if(r)show(r)};
-$("offline").onclick=async()=>{const r=await run("offline");if(r)show(r)};
-$("twice").onclick=async()=>{const a=await run("offline"),b=await run("offline");if(a&&b)show(b,a.resultHash===b.resultHash?`Ran twice: same fingerprint ${a.resultHash} both times (runs ${a.runId}, ${b.runId}).`:"MISMATCH between runs.")};
-$("rec").onclick=async()=>{try{const x=await j("/api/recorded");$("coi").value=x.coiText;show(x.check,x.label+" saved "+x.recordedAt);evShow(x.eval)}catch(e){$("out").innerHTML=`<div class="warn">${esc(e.message)}</div>`}};
-function evShow(r){const t=r.totals;$("evout").innerHTML=`<p><small>BEFORE: ${esc(r.beforeKind)}. AFTER: extraction + deterministic rules. ${r.flawedCois} flawed + ${r.cleanCois} clean certificates, ${r.flawedItems} planted defects.</small></p>
-<table><tr><th></th><th>Before</th><th>After</th></tr>
-<tr><td>Defects caught</td><td>${t.before.caught} / ${r.flawedItems}</td><td>${t.after.caught} / ${r.flawedItems}</td></tr>
-<tr><td><b>Flawed certificates passed as OK</b> (false "compliant")</td><td>${t.before.badPassed} / ${r.flawedCois}</td><td>${t.after.badPassed} / ${r.flawedCois}</td></tr>
-<tr><td>Clean items wrongly flagged (false "deficient")</td><td>${t.before.false}</td><td>${t.after.false}</td></tr></table>
-${r.caveats.map(c=>`<div class="warn">${esc(c)}</div>`).join("")}`}
-$("ev").onclick=async()=>{$("evout").textContent="Running...";try{evShow(await j("/api/eval"))}catch(e){$("evout").textContent=e.message}};
-</script></body></html>
+
+let samples=[],info=null,text="",last=null,custom=false,cur=0;
+const VERDICT={DEFICIENT:["Not compliant","At least one requirement fails. The vendor shouldn't start until a corrected certificate arrives."],NEEDS_INFO:["Needs documents","Nothing fails on its face, but the certificate alone can't prove every requirement."],COMPLIANT:["Compliant","The certificate meets every requirement in the contract excerpt."]};
+const STATUS={FAIL:"Fails",CANNOT_CONFIRM:"Can't confirm",PASS:"Passes","N/A":"Not required"};
+const ICON={
+  DEFICIENT:'<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m8.5 8.5 7 7m0-7-7 7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+  NEEDS_INFO:'<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.3" fill="#fff"/></svg>',
+  COMPLIANT:'<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+const ARROW='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="var(--accent)" stroke-width="1.6" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg>';
+const CHECK='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--pass)" stroke-width="1.8" aria-hidden="true" style="margin-top:2px"><path d="m3.5 8.3 3 3 6-6.3"/></svg>';
+
+/* certificate document, with cited lines marked */
+function linesFor(r){
+  if(!r||!r.citation)return[];const c=squash(r.citation),out=[];
+  text.split(/\r?\n/).forEach((l,i)=>{const s=squash(l);if(s.length>3&&c.includes(s))out.push(i)});return out;
+}
+function renderDoc(){
+  const lines=text.split(/\r?\n/),marks=lines.map(()=>"");
+  if(last)for(const r of last.results){if(r.status!=="FAIL"&&r.status!=="CANNOT_CONFIRM")continue;
+    linesFor(r).forEach(i=>{if(marks[i]!=="is-fail")marks[i]=r.status==="FAIL"?"is-fail":"is-warn"})}
+  $("doc").innerHTML=lines.map((l,i)=>l.trim()?`<span class="ln ${marks[i]}" data-i="${i}">${esc(l)}</span>`:`<span class="ln blank"></span>`).join("");
+}
+function highlight(r,scroll){
+  document.querySelectorAll(".ln.hl").forEach(e=>e.classList.remove("hl"));
+  document.querySelectorAll(".issue.on").forEach(e=>e.classList.remove("on"));
+  if(!r)return;const idx=linesFor(r);
+  idx.forEach(i=>document.querySelector(`.ln[data-i="${i}"]`)?.classList.add("hl"));
+  document.querySelector(`.issue[data-id="${r.id}"]`)?.classList.add("on");
+  if(scroll&&idx.length){const el=document.querySelector(`.ln[data-i="${idx[0]}"]`),d=$("doc");
+    d.scrollTo({top:el.offsetTop-d.clientHeight/3,behavior:smooth()});
+    if(innerWidth<=1100)d.closest(".panel").scrollIntoView({block:"start",behavior:smooth()});}
+}
+
+/* result */
+function sentence(c){
+  const p=[];
+  if(c.FAIL)p.push(`${c.FAIL} requirement${c.FAIL>1?"s fail":" fails"}`);
+  if(c.CANNOT_CONFIRM)p.push(`${c.CANNOT_CONFIRM} can't be confirmed from the certificate`);
+  return p.length?p.join(" and ")+".":"every requirement checks out.";
+}
+function show(r,banner,bannerKind){
+  last=r;renderDoc();
+  const c={FAIL:0,CANNOT_CONFIRM:0,PASS:0,"N/A":0};r.results.forEach(x=>c[x.status]++);
+  const issues=r.results.filter(x=>x.status==="FAIL"||x.status==="CANNOT_CONFIRM").sort((a,b)=>(a.status==="FAIL"?0:1)-(b.status==="FAIL"?0:1));
+  const passed=r.results.filter(x=>x.status==="PASS"),na=r.results.filter(x=>x.status==="N/A");
+  const cnt=(k,lab,cls)=>`<div class="${cls} ${c[k]?"":"zero"}"><b class="num">${c[k]}</b><span>${lab}</span></div>`;
+  const ref=x=>x.contractRef?`<span class="ref">Clause ${esc(x.contractRef)}</span>`:"";
+  const s=sentence(c);
+  $("subline").textContent=`${custom?"Pasted certificate":currentTitle()}: ${s}`;
+  $("out").innerHTML=`
+  ${banner?`<div style="padding-top:var(--pad)"><div class="note ${bannerKind||""}">${esc(banner)}</div></div>`:""}
+  <div class="verdict">
+    <div><div class="vword v-${r.verdict}">${ICON[r.verdict]||""}${esc(VERDICT[r.verdict]?.[0]||r.verdict)}</div><p class="vline">${esc(VERDICT[r.verdict]?.[1]||"")}</p></div>
+    <div class="counts" role="group" aria-label="Check counts">${cnt("FAIL","Fail","c-fail")}${cnt("CANNOT_CONFIRM","Can't confirm","c-warn")}${cnt("PASS","Pass","")}</div>
+  </div>
+  ${r.warnings.map(w=>`<div class="note">${esc(w)}</div>`).join("")}
+  <div class="sec"><h3>What needs attention</h3><span class="meta">${issues.length?"Click a quote to find it on the certificate":""}</span></div>
+  ${issues.length?issues.map(x=>`
+    <div class="issue" data-id="${x.id}">
+      <span class="pill p-${x.status}">${STATUS[x.status]}</span>
+      <div>
+        <div><span class="lab">${esc(x.label)}</span>${ref(x)}</div>
+        <div class="find">${esc(x.finding)}</div>
+        ${x.citation?`<button class="quote" data-id="${x.id}" title="${esc(squash(x.citation))}"><em>On certificate</em>${esc(squash(x.citation))}</button>`:""}
+        ${x.nextAction?`<div class="ask">${ARROW}<span>${esc(x.nextAction)}</span></div>`:""}
+      </div>
+    </div>`).join(""):`<p class="none">Nothing. All ${c.PASS} applicable checks pass, so there's no request to send.</p>`}
+  <details class="passed" ${issues.length?"":"open"}>
+    <summary><h3>${c.PASS} check${c.PASS===1?"":"s"} passed${na.length?` · ${na.length} not required`:""}</h3><svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 5 4 4 4-4"/></svg></summary>
+    ${passed.map(x=>`<div class="ok">${CHECK}<div class="t"><b>${esc(x.label)}</b> · ${esc(x.finding)}</div>${ref(x)}</div>`).join("")}
+    ${na.map(x=>`<div class="ok"><span class="pill p-NA" style="height:18px;padding:0 4px;font-size:11px">N/A</span><div class="t"><b>${esc(x.label)}</b> · ${esc(x.finding)}</div><span></span></div>`).join("")}
+  </details>
+  ${issues.length?`
+  <div class="sec"><h3>Request to the vendor's broker</h3><span class="meta">Drafted, not sent</span></div>
+  <div class="letter">${esc(r.note)}</div>
+  <div class="actions">
+    <button class="btn primary" id="copy"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.5"/><path d="M9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6"/></svg>Copy request</button>
+    <a class="btn" id="mail" href="#">Open in email</a>
+    <span class="stamp" id="stamp" role="status">Copied</span>
+  </div>`:""}
+  <div class="runinfo">
+    <span>Run <code>${esc(r.runId)}</code></span>
+    <span>Fingerprint <code>${esc(r.resultHash)}</code></span>
+    <span>Extraction: ${esc(r.extraction)}</span>
+    <button class="btn sm" id="twice" title="Run the same check again and compare fingerprints">Re-run and compare</button>
+  </div>`;
+  $("review").classList.remove("busy");
+  if(issues.length){
+    $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(r.note)}catch{const t=document.createElement("textarea");t.value=r.note;document.body.append(t);t.select();document.execCommand("copy");t.remove()}
+      const st=$("stamp");st.classList.add("show");setTimeout(()=>st.classList.remove("show"),1600)};
+    const proj=info?.requirements?.project||"the project";
+    $("mail").href=`mailto:?subject=${encodeURIComponent("Certificate of insurance: items needed for "+proj)}&body=${encodeURIComponent(r.note)}`;
+  }
+  $("twice").onclick=twice;
+  document.querySelectorAll(".issue").forEach(el=>{const x=r.results.find(q=>q.id===el.dataset.id);
+    el.onmouseenter=()=>highlight(x,false);el.onmouseleave=()=>highlight(null)});
+  document.querySelectorAll(".quote").forEach(b=>b.onclick=()=>highlight(r.results.find(q=>q.id===b.dataset.id),true));
+}
+function fail(msg){$("review").classList.remove("busy");$("out").innerHTML=`<div class="err">Couldn't check this certificate: ${esc(msg)}</div>`}
+async function check(t){
+  $("review").classList.add("busy");
+  try{return await j("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:t,mode:"offline"})})}
+  catch(e){fail(e.message);return null}
+}
+async function twice(){
+  const a=await check(text),b=a&&await check(text);
+  if(a&&b){const same=a.resultHash===b.resultHash;
+    show(b,same?`Ran the same check twice: identical result, fingerprint ${a.resultHash} both times.`:`The two runs differ (${a.resultHash} vs ${b.resultHash}).`,same?"ok-note":"")}
+}
+
+/* samples and pasted text */
+const currentTitle=()=>{const s=samples[cur];return s?`Sample ${s.id.slice(4)}, ${s.title.charAt(0).toLowerCase()+s.title.slice(1)}`:""};
+async function pick(k){
+  cur=(k+samples.length)%samples.length;$("sample").value=String(cur);custom=false;closeEdit();
+  $("sample").querySelector('option[value="custom"]')?.remove();
+  text=samples[cur].text;last=null;renderDoc();
+  const r=await check(text);if(r)show(r);
+}
+function openEdit(){$("coi").value=text;$("docWrap").hidden=true;$("editWrap").hidden=false;$("editBtn").hidden=true;$("coi").focus({preventScroll:true});$("coi").select();$("editWrap").closest(".panel").scrollIntoView({block:"start",behavior:smooth()})}
+function closeEdit(){$("docWrap").hidden=false;$("editWrap").hidden=true;$("editBtn").hidden=false}
+async function runPasted(){
+  const t=$("coi").value;if(t.trim().length<20){$("coi").focus();return}
+  text=t;custom=true;closeEdit();last=null;renderDoc();
+  if(!$("sample").querySelector('option[value="custom"]'))$("sample").insertAdjacentHTML("beforeend",`<option value="custom">Pasted certificate</option>`);
+  $("sample").value="custom";
+  const r=await check(text);if(r)show(r);
+}
+
+/* contract requirements, built from the parsed requirements */
+function renderReq(q){
+  const row=(cl,what,v,sub)=>`<tr><td class="cl">${esc(cl)}</td><td>${esc(what)}</td><td class="v num">${esc(v)}${sub?`<small>${esc(sub)}</small>`:""}</td></tr>`;
+  $("req").innerHTML=[
+    row("","Named insured",q.subcontractor),
+    row("","Certificate holder",q.holder),
+    row("C.1","General liability",usd(q.gl_each),`each occurrence · ${usd(q.gl_agg)} aggregate`),
+    row("C.2","Automobile liability",usd(q.auto_csl),"combined single limit"),
+    row("C.3","Umbrella / excess",usd(q.umb_each),"each occurrence"),
+    row("C.4","Workers' comp",usd(q.el_each),"statutory · E.L. each accident"),
+    row("C.5","Additional insured on CGL",q.ai_required?"Required":"—","endorsement form listed"),
+    row("C.6","Primary and non-contributory",q.pnc_required?"Required":"—"),
+    row("C.7","Waiver of subrogation",[q.waiver_gl&&"CGL",q.waiver_wc&&"WC"].filter(Boolean).join(" + ")||"—","endorsement form listed"),
+    row("C.8","All policies in force","On review date"),
+  ].join("");
+}
+
+/* accuracy test */
+function evShow(r){
+  const t=r.totals;
+  const pair=(lab,b,a,of)=>`<div><div class="lbl">${lab}</div><div class="pair num"><div><span>Before</span><b>${b}</b></div><div class="arrow" aria-hidden="true">→</div><div class="after"><span>After</span><b>${a}</b></div>${of!==""?`<div style="align-self:flex-end;color:var(--faint);font-size:13px">of ${of}</div>`:""}</div></div>`;
+  const pv=v=>v==="COMPLIANT"?"PASS":v==="DEFICIENT"?"FAIL":"CANNOT_CONFIRM";
+  $("evout").innerHTML=`
+  <div class="cmp">
+    ${pair("Planted defects caught",t.before.caught,t.after.caught,r.flawedItems)}
+    ${pair("Flawed certificates passed as compliant",t.before.badPassed,t.after.badPassed,r.flawedCois)}
+    ${pair("Clean items wrongly flagged",t.before.false,t.after.false,"")}
+  </div>
+  <table class="evt">
+    <thead><tr><th>Certificate</th><th class="num">Before: caught</th><th class="num hide-sm">Before: false flags</th><th class="num">After: caught</th><th class="num hide-sm">After: false flags</th><th class="hide-sm">After verdict</th></tr></thead>
+    <tbody>${r.rows.map(x=>`<tr data-k="${samples.findIndex(s=>s.id===x.id)}" tabindex="0" title="Open this certificate">
+      <td><span class="id num">${esc(x.id.slice(4))}</span>${esc(x.title)}</td>
+      <td class="num">${x.before.caught}</td><td class="num hide-sm">${x.before.wrong}</td>
+      <td class="num">${x.after.caught}</td><td class="num hide-sm">${x.after.wrong}</td>
+      <td class="hide-sm"><span class="pill p-${pv(x.afterVerdict)}">${esc(VERDICT[x.afterVerdict]?.[0]||x.afterVerdict)}</span></td></tr>`).join("")}</tbody>
+  </table>
+  <div class="caveats">${r.caveats.map(c=>`<p>${esc(c)}</p>`).join("")}</div>`;
+  document.querySelectorAll(".evt tbody tr").forEach(tr=>{const go=()=>{pick(+tr.dataset.k);window.scrollTo({top:0,behavior:smooth()})};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go()}});
+}
+
+/* wire up */
+(async()=>{
+  try{
+    info=await j("/api/info");const q=info.requirements;
+    $("project").textContent=q.project;
+    $("parties").textContent=`· ${q.subcontractor} for ${q.holder}`;
+    $("contract").textContent=info.contract;renderReq(q);
+    samples=await j("/api/samples");
+    $("sample").innerHTML=samples.map((s,k)=>`<option value="${k}">Sample ${esc(s.id.slice(4))}: ${esc(s.title)}</option>`).join("");
+    const start=samples.findIndex(s=>s.id==="coi-10");pick(start>=0?start:0);
+  }catch(e){fail(e.message)}
+})();
+$("sample").onchange=e=>{if(e.target.value!=="custom")pick(+e.target.value)};
+$("prev").onclick=()=>pick(custom?cur:cur-1);
+$("next").onclick=()=>pick(custom?cur:cur+1);
+$("editBtn").onclick=openEdit;
+$("cancelEdit").onclick=closeEdit;
+$("go").onclick=runPasted;
+$("coi").onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))runPasted()};
+$("ev").onclick=async()=>{const b=$("ev");b.disabled=true;b.textContent="Running…";try{evShow(await j("/api/eval"));b.textContent="Run again"}catch(e){$("evout").innerHTML=`<div class="err">Couldn't run the test: ${esc(e.message)}</div>`;b.textContent="Retry"}finally{b.disabled=false}};
+$("rec").onclick=async()=>{try{const x=await j("/api/recorded");text=x.coiText;const k=samples.findIndex(s=>s.id===x.coi);if(k>=0){cur=k;$("sample").value=String(k)}custom=false;closeEdit();
+  show(x.check,`${x.label}, saved ${x.recordedAt.slice(0,16).replace("T"," ")} UTC.`);if(x.eval)evShow(x.eval);window.scrollTo({top:0,behavior:smooth()})}catch(e){fail(e.message)}};
+</script>
+</body>
+</html>
