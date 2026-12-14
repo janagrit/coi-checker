@@ -1,8 +1,21 @@
 # COI Checker: static demo
 
+**Live demo: https://janagrit.github.io/coi-checker/**
+
 Checks a certificate of insurance (ACORD 25 style text) against a contract's insurance requirements and lists each deficiency with a citation and a next action.
 
-This copy runs entirely in your browser: offline extractor plus deterministic rules (v2). No server, no LLM, no data leaves the page. All data is synthetic. Not legal or insurance advice.
+## How it checks
+
+1. **Read the certificate.** A text parser (`js/facts.js`) pulls out the named insured, the certificate holder, coverage limits, expiry dates, the additional insured and waiver boxes, and the description of operations. Each value keeps the exact line it came from.
+2. **Verify the quotes.** Any value whose quoted line isn't found word for word in the certificate is dropped.
+3. **Apply the rules.** Fixed rules (`js/rules.js`, v2) check 16 requirements and mark each Pass, Fail, Can't confirm or Not required. A "Y" box alone is never accepted as proof: without the matching endorsement form, the item is marked Can't confirm.
+4. **Draft the request.** Every item that fails or can't be confirmed goes into a request to the vendor's broker.
+
+## Does it use an LLM?
+
+**This demo does not.** It runs entirely in your browser: the text parser plus the fixed rules above. No server, no LLM, and no data leaves the page.
+
+The full version of COI Checker runs on a server and can use an LLM to read the certificate. Even then, the LLM only extracts the facts. Every Pass, Fail or Can't confirm result is decided by the same fixed rules, so the same certificate always gets the same result.
 
 ## Check your own certificate
 
@@ -11,3 +24,5 @@ This copy runs entirely in your browser: offline extractor plus deterministic ru
 Limits: page 1 only, so an ACORD 101 remarks page isn't read. Scanned image PDFs have no text to read. Other forms (ACORD 24, 27, 28) aren't supported. The named insured and certificate holder only match if the certificate is for the demo project.
 
 Tests: `node tests/check.test.mjs` and `node tests/acord25.test.mjs`.
+
+All data is synthetic. Not legal or insurance advice.
