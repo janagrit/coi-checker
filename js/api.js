@@ -18,14 +18,14 @@ function verifyCitations(facts, text) {
   return { kept, dropped };
 }
 
-async function checkCoi(text) {
+async function checkCoi(text, reviewDate = REVIEW_DATE) {
   const warnings = [];
   const { kept, dropped } = verifyCitations(extractOffline(text), text);
   if (dropped.length) warnings.push("Dropped facts with no verbatim citation: " + dropped.join(", "));
-  const results = compare(kept, REQ, REVIEW_DATE, { trustBoxY: false });
+  const results = compare(kept, REQ, reviewDate, { trustBoxY: false });
   for (const r of results) r.contractRef = REQ.cites?.[r.id] || "";
   const resultHash = await sha12(JSON.stringify(results.map((r) => [r.id, r.status, r.finding])));
-  return { runId: runIdNew(), resultHash, extraction: "offline (in your browser)", verdict: verdictOf(results), results,
+  return { runId: runIdNew(), resultHash, reviewDate, extraction: "offline (in your browser)", verdict: verdictOf(results), results,
     note: requestNote(results, REQ), warnings, trace: [],
     prism: { enabled: false, perRunGrouping: "Static GitHub Pages demo: no model call and no PRISM trace. The live server version traces every run." } };
 }
@@ -79,9 +79,11 @@ export async function handle(path, opts = {}) {
   if (path === "/api/recorded") { if (!RECORDED) throw fail("no recording", 404); return RECORDED; }
   if (path === "/api/eval") return runEval();
   if (path === "/api/check") {
-    const { text } = JSON.parse(opts.body || "{}");
+    const { text, reviewDate } = JSON.parse(opts.body || "{}");
     if (typeof text !== "string" || text.trim().length < 20) throw fail("Paste or choose a certificate (text).", 400);
-    return checkCoi(text);
+    // Samples are checked as of the demo's fixed review date; an uploaded certificate may pass today's date.
+    const date = typeof reviewDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(reviewDate) ? reviewDate : REVIEW_DATE;
+    return checkCoi(text, date);
   }
   throw fail("Not available in the static demo: " + path, 404);
 }

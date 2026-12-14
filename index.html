@@ -150,6 +150,7 @@ details.passed[open]>summary .chev{transform:rotate(180deg)}
 .note.ok-note{background:var(--pass-bg);border-color:#b6e3c6;color:var(--pass-ink)}
 .err{margin:var(--pad);padding:10px 12px;border-radius:var(--radius-sm);background:var(--fail-bg);color:var(--fail-ink)}
 
+.drop{position:fixed;inset:12px;z-index:10;display:flex;align-items:center;justify-content:center;border:2px dashed var(--accent);border-radius:12px;background:rgba(244,245,246,.92);font-size:18px;font-weight:600;color:var(--accent);pointer-events:none}
 .sk{display:block;background:var(--active);border-radius:4px}
 .busy #out{opacity:.5;transition:opacity .15s}
 
@@ -193,7 +194,7 @@ details.passed[open]>summary .chev{transform:rotate(180deg)}
   .req td.v{white-space:normal}
   .picker{flex-wrap:wrap}
   .picker .select{flex:1 0 100%}
-  #editBtn{flex:1;justify-content:center}
+  #editBtn,#uploadBtn{flex:1;justify-content:center}
   .a-review .ph .meta{display:none}
   h1{font-size:22px}
   .verdict{grid-template-columns:minmax(0,1fr)}
@@ -232,7 +233,9 @@ details.passed[open]>summary .chev{transform:rotate(180deg)}
         <select id="sample" class="select"></select>
         <button class="btn icon-btn" id="prev" aria-label="Previous sample" title="Previous sample"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8.5 3 4.5 7l4 4"/></svg></button>
         <button class="btn icon-btn" id="next" aria-label="Next sample" title="Next sample"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button>
-        <button class="btn" id="editBtn">Paste your own</button>
+        <button class="btn" id="uploadBtn" title="Check an ACORD 25 PDF. It's read in your browser and never uploaded anywhere."><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 9.5V2.5M4 5.2 7 2.2l3 3M2.5 9.5v2h9v-2"/></svg>Upload PDF</button>
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+        <button class="btn" id="editBtn">Paste text</button>
       </div>
   </div>
 
@@ -275,6 +278,7 @@ details.passed[open]>summary .chev{transform:rotate(180deg)}
     <button class="btn text sm" id="rec">Load recorded run</button>
   </footer>
 </main>
+<div class="drop" id="drop" hidden>Drop the PDF to check it</div>
 
 <!-- Static build: answer /api/* in the browser instead of a server -->
 <script>(()=>{const real=window.fetch.bind(window);let api;
@@ -290,7 +294,8 @@ const usd=n=>"$"+Number(n).toLocaleString("en-US");
 const smooth=()=>matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth";
 async function j(u,o){const r=await fetch(u,o);const b=await r.json();if(!r.ok)throw new Error(b.error||r.status);return b}
 
-let samples=[],info=null,text="",last=null,custom=false,cur=0;
+let samples=[],info=null,text="",last=null,custom=false,cur=0,customName="Pasted certificate";
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const VERDICT={DEFICIENT:["Not compliant","At least one requirement fails. The vendor shouldn't start until a corrected certificate arrives."],NEEDS_INFO:["Needs documents","Nothing fails on its face, but the certificate alone can't prove every requirement."],COMPLIANT:["Compliant","The certificate meets every requirement in the contract excerpt."]};
 const STATUS={FAIL:"Fails",CANNOT_CONFIRM:"Can't confirm",PASS:"Passes","N/A":"Not required"};
 const ICON={
@@ -337,7 +342,7 @@ function show(r,banner,bannerKind){
   const cnt=(k,lab,cls)=>`<div class="${cls} ${c[k]?"":"zero"}"><b class="num">${c[k]}</b><span>${lab}</span></div>`;
   const ref=x=>x.contractRef?`<span class="ref">Clause ${esc(x.contractRef)}</span>`:"";
   const s=sentence(c);
-  $("subline").textContent=`${custom?"Pasted certificate":currentTitle()}: ${s}`;
+  $("subline").textContent=`${custom?customName:currentTitle()}: ${s}`;
   $("out").innerHTML=`
   ${banner?`<div style="padding-top:var(--pad)"><div class="note ${bannerKind||""}">${esc(banner)}</div></div>`:""}
   <div class="verdict">
@@ -390,7 +395,8 @@ function show(r,banner,bannerKind){
 function fail(msg){$("review").classList.remove("busy");$("out").innerHTML=`<div class="err">Couldn't check this certificate: ${esc(msg)}</div>`}
 async function check(t){
   $("review").classList.add("busy");
-  try{return await j("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:t,mode:"offline"})})}
+  const body={text:t,mode:"offline"};if(custom)body.reviewDate=today();
+  try{return await j("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})}
   catch(e){fail(e.message);return null}
 }
 async function twice(){
@@ -411,10 +417,29 @@ function openEdit(){$("coi").value=text;$("docWrap").hidden=true;$("editWrap").h
 function closeEdit(){$("docWrap").hidden=false;$("editWrap").hidden=true;$("editBtn").hidden=false}
 async function runPasted(){
   const t=$("coi").value;if(t.trim().length<20){$("coi").focus();return}
-  text=t;custom=true;closeEdit();last=null;renderDoc();
-  if(!$("sample").querySelector('option[value="custom"]'))$("sample").insertAdjacentHTML("beforeend",`<option value="custom">Pasted certificate</option>`);
-  $("sample").value="custom";
-  const r=await check(text);if(r)show(r);
+  text=t;closeEdit();setCustom("Pasted certificate");last=null;renderDoc();
+  const r=await check(text);if(r)show(r,ownNote(),"");
+}
+function setCustom(name){
+  custom=true;customName=name;
+  let o=$("sample").querySelector('option[value="custom"]');
+  if(!o){$("sample").insertAdjacentHTML("beforeend",`<option value="custom"></option>`);o=$("sample").querySelector('option[value="custom"]')}
+  o.textContent=name;$("sample").value="custom";
+}
+const ownNote=(extra)=>[extra,`Checked against the demo contract (${info?.requirements?.project||"Harbor Point Office Renovation"}) as of today, ${today()}. The named insured and certificate holder will only match if the certificate is for that project.`].filter(Boolean).join(" ");
+
+/* PDF upload: read in the browser, never sent anywhere */
+async function uploadPdf(file){
+  if(!file)return;
+  if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){fail(`${file.name} isn't a PDF.`);return}
+  closeEdit();$("review").classList.add("busy");
+  $("out").innerHTML=`<div class="verdict"><div><div class="vline">Reading ${esc(file.name)}…</div><span class="sk" style="width:340px;max-width:100%;height:16px;margin-top:10px"></span></div></div>`;
+  let r;
+  try{r=await (await import("./js/pdf-read.js")).readCoiPdf(file)}catch(e){r={ok:false,reason:"The PDF reader failed to load: "+e.message}}
+  if(!r.ok){$("review").classList.remove("busy");$("out").innerHTML=`<div class="err">Couldn't read ${esc(file.name)}. ${esc(r.reason)}</div>`;return}
+  text=r.text;setCustom(`Uploaded: ${file.name}`);last=null;renderDoc();
+  const c=await check(text);
+  if(c)show(c,ownNote(`Read from ${file.name} (${r.edition}). Compare the certificate text on this page with your PDF: anything misread changes the result.${r.notes.length?" "+r.notes.join(" "):""}`),"");
 }
 
 /* contract requirements, built from the parsed requirements */
@@ -474,6 +499,13 @@ $("sample").onchange=e=>{if(e.target.value!=="custom")pick(+e.target.value)};
 $("prev").onclick=()=>pick(custom?cur:cur-1);
 $("next").onclick=()=>pick(custom?cur:cur+1);
 $("editBtn").onclick=openEdit;
+$("uploadBtn").onclick=()=>$("file").click();
+$("file").onchange=e=>{uploadPdf(e.target.files[0]);e.target.value=""};
+let dragDepth=0;
+addEventListener("dragenter",e=>{if([...e.dataTransfer.types].includes("Files")){dragDepth++;$("drop").hidden=false}});
+addEventListener("dragleave",()=>{if(--dragDepth<=0){dragDepth=0;$("drop").hidden=true}});
+addEventListener("dragover",e=>e.preventDefault());
+addEventListener("drop",e=>{e.preventDefault();dragDepth=0;$("drop").hidden=true;uploadPdf(e.dataTransfer.files[0])});
 $("cancelEdit").onclick=closeEdit;
 $("go").onclick=runPasted;
 $("coi").onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))runPasted()};
