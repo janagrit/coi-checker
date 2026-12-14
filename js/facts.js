@@ -1,6 +1,26 @@
 // Offline deterministic extractor for ACORD 25-style TEXT certificates (synthetic format used in this demo).
 // Each fact is { value, quote }, where quote is the exact source line. Real PDFs are out of scope.
-const money = (s) => { const m = /\$\s?([\d,]+)/.exec(s); return m ? Number(m[1].replace(/,/g, "")) : null; };
+// Dollar amounts: "$1,000,000", "$1000000", "$1M", "$1.5M", "$500K", "$1 million".
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6 };
+const money = (s) => {
+  const m = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(mm|m|k|million|thousand)?(?![a-z])/i.exec(s);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, "")) * (m[2] ? SCALE[m[2].toLowerCase()] : 1);
+  return Number.isFinite(n) ? Math.round(n) : null;
+};
+// Dates to YYYY-MM-DD. Accepts ISO and US month-first (MM/DD/YYYY, M/D/YY, MM-DD-YYYY), as on ACORD 25.
+// Anything else is returned as written, so the rules report it as unreadable instead of guessing.
+const isoDate = (s) => {
+  if (s == null) return s;
+  const t = s.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})$/.exec(t);
+  if (!m) return t;
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), mo = Number(m[1]), d = Number(m[2]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return t;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+};
 const val = (line, label) => { const m = new RegExp(label + "\\s*:\\s*([^|]*)", "i").exec(line); return m ? m[1].trim() : null; };
 
 export function extractOffline(text) {
@@ -22,7 +42,7 @@ export function extractOffline(text) {
       const name = line.split("|")[1].trim().toUpperCase();
       sec = /GENERAL LIABILITY/.test(name) ? "gl" : /AUTOMOBILE/.test(name) ? "auto" : /UMBRELLA|EXCESS/.test(name) ? "umb" : /WORKERS/.test(name) ? "wc" : null;
       if (!sec) continue;
-      put(sec + ".exp", val(line, "EXP"), line);
+      put(sec + ".exp", isoDate(val(line, "EXP")), line);
       if (sec === "gl") { put("gl.addl_insd", val(line, "ADDL INSD"), line); put("gl.subr_wvd", val(line, "SUBR WVD"), line); }
       if (sec === "wc") { put("wc.statutory", val(line, "STATUTORY"), line); put("wc.subr_wvd", val(line, "SUBR WVD"), line); }
     } else if (sec && (m = /^\s+(EACH OCCURRENCE|GENERAL AGGREGATE|COMBINED SINGLE LIMIT|E\.L\. EACH ACCIDENT)\s*:\s*(.+)$/i.exec(line))) {

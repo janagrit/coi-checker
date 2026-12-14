@@ -261,7 +261,7 @@ details.passed[open]>summary .chev{transform:rotate(180deg)}
     </section>
 
     <section class="panel a-bench" aria-labelledby="ev-h">
-      <div class="ph"><h2 id="ev-h">Accuracy test</h2><span class="meta">10 synthetic certificates with planted defects</span></div>
+      <div class="ph"><h2 id="ev-h">Accuracy test</h2><span class="meta" id="evMeta">Synthetic certificates with planted defects</span></div>
       <div class="bench-top">
         <p>Compares a naive keyword matcher (before) with the extractor plus deterministic rules (after): defects caught, flawed certificates wrongly passed, and clean items wrongly flagged.</p>
         <button class="btn primary" id="ev">Run accuracy test</button>
@@ -465,6 +465,7 @@ function evShow(r){
     $("parties").textContent=`· ${q.subcontractor} for ${q.holder}`;
     $("contract").textContent=info.contract;renderReq(q);
     samples=await j("/api/samples");
+    $("evMeta").textContent=`${samples.length} synthetic certificates with planted defects`;
     $("sample").innerHTML=samples.map((s,k)=>`<option value="${k}">Sample ${esc(s.id.slice(4))}: ${esc(s.title)}</option>`).join("");
     const start=samples.findIndex(s=>s.id==="coi-10");pick(start>=0?start:0);
   }catch(e){fail(e.message)}
